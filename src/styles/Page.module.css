@@ -1,0 +1,45 @@
+.pageContainer {
+  padding: 30px;
+  background-color: #f9f9f9;
+  min-height: 100vh;
+}
+
+.pageTitle {
+  font-size: 28px;
+  font-weight: 600;
+  margin-bottom: 20px;
+  color: #001529; /* Ant Design dark blue */
+}
+
+.addButton {
+  margin-bottom: 16px;
+  background-color: #1890ff;
+  border-color: #1890ff;
+  color: white;
+}
+
+.addButton:hover {
+  background-color: #40a9ff;
+  border-color: #40a9ff;
+  color: white;
+}
+
+.ant-table-thead > tr > th {
+  background-color: #fafafa;
+  font-weight: 600;
+}
+
+.ant-table-tbody > tr:hover {
+  background-color: #e6f7ff;
+}
+
+.modalTitle {
+  font-size: 22px;
+  font-weight: 600;
+  margin-bottom: 20px;
+  color: #001529;
+}
+
+.formItemLabel {
+  font-weight: 500;
+}

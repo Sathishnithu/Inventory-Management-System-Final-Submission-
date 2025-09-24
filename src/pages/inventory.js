@@ -1,26 +1,42 @@
-// pages/inventory.js
-import { Table } from "antd";
-import styles from "@/styles/pages.module.css"; // CSS Modules import
+import { useEffect, useState } from "react";
+import { Table, message } from "antd";
 
-export default function Inventory() {
-  const dataSource = [
-    { key: 1, product: "Product A", stock: 150, minStock: 50, maxStock: 200 },
-    { key: 2, product: "Product B", stock: 30, minStock: 20, maxStock: 100 },
-  ];
+export default function InventoryPage() {
+  const [transactions, setTransactions] = useState([]);
+
+  const fetchTransactions = async () => {
+    try {
+      const res = await fetch("/api/stock-transactions");
+      if (!res.ok) throw new Error("Failed to fetch transactions");
+      const data = await res.json();
+      setTransactions(data);
+    } catch (err) {
+      message.error(err.message);
+    }
+  };
+
+  useEffect(() => {
+    fetchTransactions();
+  }, []);
 
   const columns = [
-    { title: "Product", dataIndex: "product", key: "product" },
-    { title: "Current Stock", dataIndex: "stock", key: "stock" },
-    { title: "Minimum Stock", dataIndex: "minStock", key: "minStock" },
-    { title: "Maximum Stock", dataIndex: "maxStock", key: "maxStock" },
+    { title: "Product", dataIndex: "productName", key: "productName" },
+    { title: "Type", dataIndex: "type", key: "type" },
+    { title: "Quantity", dataIndex: "quantity", key: "quantity" },
+    { title: "Reason", dataIndex: "reason", key: "reason" },
+    { title: "Performed By", dataIndex: "performedBy", key: "performedBy" },
+    { title: "Date", dataIndex: "createdAt", key: "createdAt" },
   ];
 
   return (
-    <div className={styles.pageContainer}>
-      <h1 className={styles.pageTitle}>Inventory</h1>
-      <div className={styles.customTable}>
-        <Table dataSource={dataSource} columns={columns} pagination={false} />
-      </div>
+    <div style={{ padding: 20 }}>
+      <h1>Stock Transactions</h1>
+      <Table
+        rowKey="_id"
+        dataSource={transactions}
+        columns={columns}
+        pagination={{ pageSize: 10 }}
+      />
     </div>
   );
 }

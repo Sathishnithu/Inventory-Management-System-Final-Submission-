@@ -1,57 +1,46 @@
-import dbConnect from "../../../lib/mongodb";
-import StockTransaction from "../../../lib/models/StockTransaction";
-import Product from "../../../lib/models/Product";
+import dbConnect from "@/lib/mongodb";
+import StockTransaction from "@/lib/models/StockTransaction";
+import Product from "@/lib/models/Product";
 
 export default async function handler(req, res) {
   await dbConnect();
 
-  if (req.method === "POST") {
+  if (req.method === "GET") {
     try {
-      const { productId, type, quantity, reason, performedBy } = req.body;
+      const txns = await StockTransaction.find().populate("productId");
+      res.status(200).json(txns);
+    } catch (err) {
+      res.status(500).json({ error: "Failed to fetch transactions" });
+    }
+  }
 
-      if (!productId || !type || !quantity || !reason) {
-        throw new Error("Missing required fields");
-      }
+  else if (req.method === "POST") {
+    try {
+      const { productId, type, quantity, notes } = req.body;
 
-      const transaction = await StockTransaction.create({
-        productId,
-        type,
-        quantity,
-        reason,
-        performedBy,
-      });
+      // Create transaction
+      const txn = await StockTransaction.create({ productId, type, quantity, notes });
 
+      // Update product stock
       const product = await Product.findById(productId);
       if (!product) throw new Error("Product not found");
 
-      if (type === "IN") product.currentStock += quantity;
-      if (type === "OUT") product.currentStock -= quantity;
+      if (type === "IN") {
+        product.currentStock += quantity;
+      } else if (type === "OUT") {
+        product.currentStock -= quantity;
+        if (product.currentStock < 0) product.currentStock = 0;
+      }
+
       await product.save();
 
-      res.status(201).json(transaction);
+      res.status(201).json(txn);
     } catch (err) {
       res.status(400).json({ error: err.message });
     }
-  } else if (req.method === "GET") {
-    try {
-      const transactions = await StockTransaction.find({}).sort({ createdAt: -1 });
+  }
 
-      const transactionsWithProductName = await Promise.all(
-        transactions.map(async (t) => {
-          const product = await Product.findById(t.productId);
-          return {
-            ...t._doc,
-            productName: product ? product.name : "Unknown",
-            createdAt: t.createdAt.toLocaleString(),
-          };
-        })
-      );
-
-      res.status(200).json(transactionsWithProductName);
-    } catch (err) {
-      res.status(400).json({ error: err.message });
-    }
-  } else {
+  else {
     res.setHeader("Allow", ["GET", "POST"]);
     res.status(405).end(`Method ${req.method} Not Allowed`);
   }

@@ -1,28 +1,24 @@
-import connectToDatabase from "../../../lib/mongodb";
+import dbConnect from "../../../lib/mongodb";
 import Product from "../../../models/Product";
 
 export default async function handler(req, res) {
-  await connectToDatabase();
+  await dbConnect();
 
   if (req.method === "GET") {
     try {
       const products = await Product.find({});
       res.status(200).json(products);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to fetch products" });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
     }
-  } 
-  
-  else if (req.method === "POST") {
+  } else if (req.method === "POST") {
     try {
       const product = await Product.create(req.body);
       res.status(201).json(product);
-    } catch (error) {
-      res.status(400).json({ error: "Failed to create product" });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
     }
-  } 
-  
-  else {
+  } else {
     res.setHeader("Allow", ["GET", "POST"]);
     res.status(405).end(`Method ${req.method} Not Allowed`);
   }

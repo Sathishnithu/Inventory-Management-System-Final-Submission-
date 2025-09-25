@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Button, Input, message, Modal, Form, Select } from "antd";
-import styles from "./products.module.css"; // import CSS module
+import { Button, Input, message, Modal, Form, Select, Popconfirm } from "antd";
+import styles from "./products.module.css"; // your CSS module
 
 export default function ProductsPage() {
   const [products, setProducts] = useState([]);
@@ -9,6 +9,11 @@ export default function ProductsPage() {
   const [editingProduct, setEditingProduct] = useState(null);
   const [form] = Form.useForm();
 
+  const [isStockModalVisible, setIsStockModalVisible] = useState(false);
+  const [stockProduct, setStockProduct] = useState(null);
+  const [stockValue, setStockValue] = useState(0);
+
+  // Fetch products
   const fetchProducts = async () => {
     try {
       const res = await fetch("/api/products");
@@ -20,6 +25,7 @@ export default function ProductsPage() {
     }
   };
 
+  // Fetch suppliers
   const fetchSuppliers = async () => {
     try {
       const res = await fetch("/api/suppliers");
@@ -36,6 +42,7 @@ export default function ProductsPage() {
     fetchSuppliers();
   }, []);
 
+  // Add / Edit Product
   const handleFinish = async (values) => {
     try {
       let res;
@@ -63,12 +70,49 @@ export default function ProductsPage() {
     }
   };
 
+  // Delete product
+  const handleDelete = async (id) => {
+    try {
+      const res = await fetch(`/api/products/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Failed to delete product");
+      message.success("Product deleted!");
+      fetchProducts();
+    } catch (err) {
+      message.error(err.message);
+    }
+  };
+
+  // Open Add/Edit Modal
   const openModal = (product = null) => {
     setEditingProduct(product);
     form.setFieldsValue(product || {});
     setIsModalVisible(true);
   };
 
+  // Stock Update
+  const openStockModal = (product) => {
+    setStockProduct(product);
+    setStockValue(product.currentStock);
+    setIsStockModalVisible(true);
+  };
+
+  const handleStockUpdate = async () => {
+    try {
+      const res = await fetch(`/api/products/${stockProduct._id}/stock`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ quantity: Number(stockValue) }),
+      });
+      if (!res.ok) throw new Error("Failed to update stock");
+      message.success("Stock updated successfully!");
+      setIsStockModalVisible(false);
+      fetchProducts();
+    } catch (err) {
+      message.error(err.message);
+    }
+  };
+
+  // Stock color
   const getStockClass = (stock) => {
     if (stock < 10) return styles.lowStock;
     if (stock < 50) return styles.mediumStock;
@@ -89,6 +133,7 @@ export default function ProductsPage() {
         className={styles.searchInput}
         onChange={(e) => {
           const text = e.target.value.toLowerCase();
+          fetchProducts(); // reset before filter
           setProducts((prev) =>
             prev.filter(
               (p) =>
@@ -114,6 +159,19 @@ export default function ProductsPage() {
             <Button style={{ marginTop: 10 }} block onClick={() => openModal(p)}>
               Edit
             </Button>
+            <Button style={{ marginTop: 10 }} block onClick={() => openStockModal(p)}>
+              Update Stock
+            </Button>
+            <Popconfirm
+              title="Are you sure delete this product?"
+              onConfirm={() => handleDelete(p._id)}
+              okText="Yes"
+              cancelText="No"
+            >
+              <Button danger block style={{ marginTop: 10 }}>
+                Delete
+              </Button>
+            </Popconfirm>
           </div>
         ))}
       </div>
@@ -157,6 +215,23 @@ export default function ProductsPage() {
             {editingProduct ? "Update" : "Save"}
           </Button>
         </Form>
+      </Modal>
+
+      {/* Stock Modal */}
+      <Modal
+        title={`Update Stock: ${stockProduct?.name}`}
+        open={isStockModalVisible}
+        onCancel={() => setIsStockModalVisible(false)}
+        footer={null}
+      >
+        <Input
+          type="number"
+          value={stockValue}
+          onChange={(e) => setStockValue(e.target.value)}
+        />
+        <Button type="primary" block style={{ marginTop: 10 }} onClick={handleStockUpdate}>
+          Update
+        </Button>
       </Modal>
     </div>
   );

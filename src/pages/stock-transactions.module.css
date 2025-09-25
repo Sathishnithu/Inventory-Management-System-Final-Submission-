@@ -1,0 +1,26 @@
+.pageContainer {
+  padding: 20px;
+  max-width: 1200px;
+  margin: auto;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.title {
+  font-size: 28px;
+  font-weight: bold;
+}
+
+.addButton {
+  background-color: #1890ff;
+  color: #fff;
+}
+
+.roundButton {
+  border-radius: 6px;
+}

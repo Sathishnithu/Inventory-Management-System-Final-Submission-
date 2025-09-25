@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-import { Table, Button, Modal, Form, Input, message, Space, Popconfirm } from "antd";
+import { Button, Input, message, Modal, Form } from "antd";
+import styles from "./suppliers.module.css"; // create this file
 
 export default function SuppliersPage() {
   const [suppliers, setSuppliers] = useState([]);
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState(null);
+  const [loadingDelete, setLoadingDelete] = useState(false);
   const [form] = Form.useForm();
 
   // Fetch suppliers
@@ -23,142 +25,175 @@ export default function SuppliersPage() {
     fetchSuppliers();
   }, []);
 
-  // Add / Edit supplier handler
+  // Add/Edit supplier
   const handleFinish = async (values) => {
     try {
       let res;
       if (editingSupplier) {
-        // Edit supplier
         res = await fetch(`/api/suppliers/${editingSupplier._id}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(values),
         });
       } else {
-        // Add supplier
         res = await fetch("/api/suppliers", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(values),
         });
       }
-
       if (!res.ok) throw new Error("Failed to save supplier");
 
+      const savedSupplier = await res.json();
       message.success(editingSupplier ? "Supplier updated!" : "Supplier added!");
+      setEditingSupplier(null);
       setIsModalVisible(false);
       form.resetFields();
-      setEditingSupplier(null);
-      fetchSuppliers();
+
+      // Update state without refetch
+      setSuppliers((prev) => {
+        if (editingSupplier) {
+          return prev.map((s) => (s._id === savedSupplier._id ? savedSupplier : s));
+        } else {
+          return [...prev, savedSupplier];
+        }
+      });
     } catch (err) {
       message.error(err.message);
     }
   };
 
+  // Open modal
+  const openModal = (supplier = null) => {
+    setEditingSupplier(supplier);
+    form.setFieldsValue(supplier || {});
+    setIsModalVisible(true);
+  };
+
   // Delete supplier
-  const handleDelete = async (id) => {
+  const deleteSupplier = async (id) => {
+    setLoadingDelete(true);
+    setSuppliers((prev) => prev.filter((s) => s._id !== id)); // optimistic update
     try {
       const res = await fetch(`/api/suppliers/${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error("Failed to delete supplier");
       message.success("Supplier deleted!");
-      fetchSuppliers();
     } catch (err) {
       message.error(err.message);
+      fetchSuppliers(); // rollback if failed
+    } finally {
+      setLoadingDelete(false);
     }
   };
 
-  // Table columns
-  const columns = [
-    { title: "Name", dataIndex: "name", key: "name" },
-    { title: "Contact Person", dataIndex: "contactPerson", key: "contactPerson" },
-    { title: "Email", dataIndex: "email", key: "email" },
-    { title: "Phone", dataIndex: "phone", key: "phone" },
-    {
-      title: "Actions",
-      render: (_, record) => (
-        <Space>
-          <Button
-            onClick={() => {
-              setEditingSupplier(record);
-              form.setFieldsValue(record);
-              setIsModalVisible(true);
-            }}
-          >
-            Edit
-          </Button>
-          <Popconfirm
-            title="Are you sure to delete this supplier?"
-            onConfirm={() => handleDelete(record._id)}
-          >
-            <Button danger>Delete</Button>
-          </Popconfirm>
-        </Space>
-      ),
-    },
-  ];
+  const confirmDelete = (id) => {
+    Modal.confirm({
+      title: "Are you sure you want to delete this supplier?",
+      okText: "Yes",
+      okType: "danger",
+      cancelText: "No",
+      onOk() {
+        deleteSupplier(id);
+      },
+    });
+  };
+
+  // Search/filter
+  const handleSearch = (e) => {
+    const text = e.target.value.toLowerCase();
+    fetchSuppliers(); // reset before filtering
+    setSuppliers((prev) =>
+      prev.filter(
+        (s) =>
+          s.name.toLowerCase().includes(text) ||
+          s.contactPerson.toLowerCase().includes(text) ||
+          s.email.toLowerCase().includes(text)
+      )
+    );
+  };
 
   return (
-    <div style={{ padding: 20 }}>
-      <h1>Suppliers</h1>
-      <Button
-        type="primary"
-        onClick={() => {
-          setEditingSupplier(null);
-          form.resetFields();
-          setIsModalVisible(true);
-        }}
-        style={{ marginBottom: 16 }}
-      >
-        + Add Supplier
-      </Button>
+    <div className={styles.pageContainer}>
+      <div className={styles.header}>
+        <h1 className={styles.title}>Suppliers</h1>
+        <Button className={styles.addButton} onClick={() => openModal()}>
+          + Add Supplier
+        </Button>
+      </div>
 
-      <Table rowKey="_id" dataSource={suppliers} columns={columns} />
+      <Input
+        placeholder="Search suppliers..."
+        className={styles.searchInput}
+        onChange={handleSearch}
+      />
 
-      {/* Add / Edit Supplier Modal */}
+      <div className={styles.supplierGrid}>
+        {suppliers.map((s) => (
+          <div key={s._id} className={styles.supplierCard}>
+            <div className={styles.supplierName}>{s.name}</div>
+            <div>Contact: {s.contactPerson}</div>
+            <div>Email: {s.email}</div>
+            {s.phone && <div>Phone: {s.phone}</div>}
+            <Button style={{ marginTop: 10 }} block onClick={() => openModal(s)}>
+              Edit
+            </Button>
+            <Button
+              style={{ marginTop: 10, backgroundColor: "#ff4d4f", color: "#fff" }}
+              block
+              onClick={() => confirmDelete(s._id)}
+              loading={loadingDelete}
+            >
+              Delete
+            </Button>
+          </div>
+        ))}
+      </div>
+
+      {/* Add/Edit Modal */}
       <Modal
         title={editingSupplier ? "Edit Supplier" : "Add Supplier"}
         open={isModalVisible}
-        onCancel={() => setIsModalVisible(false)}
         footer={null}
-        destroyOnClose
+        onCancel={() => setIsModalVisible(false)}
       >
         <Form form={form} layout="vertical" onFinish={handleFinish}>
           <Form.Item
-            label="Supplier Name"
             name="name"
-            rules={[{ required: true, message: "Supplier Name is required" }]}
+            label="Name"
+            rules={[{ required: true, message: "Supplier name is required" }]}
           >
             <Input />
           </Form.Item>
-
           <Form.Item
-            label="Contact Person"
             name="contactPerson"
-            rules={[{ required: true, message: "Contact Person is required" }]}
+            label="Contact Person"
+            rules={[{ required: true, message: "Contact person is required" }]}
           >
             <Input />
           </Form.Item>
-
           <Form.Item
-            label="Email"
             name="email"
+            label="Email"
             rules={[
               { required: true, message: "Email is required" },
-              { type: "email", message: "Enter a valid email" },
+              { type: "email", message: "Invalid email format" },
             ]}
           >
             <Input />
           </Form.Item>
-
           <Form.Item
-            label="Phone (Optional)"
             name="phone"
-            rules={[{ pattern: /^[0-9]*$/, message: "Phone must be numeric digits only" }]}
+            label="Phone"
+            rules={[
+              {
+                pattern: /^\d*$/,
+                message: "Phone must be numeric digits",
+              },
+            ]}
           >
             <Input />
           </Form.Item>
-
-          <Button type="primary" htmlType="submit" block>
+          <Button type="primary" htmlType="submit" block className={styles.roundButton}>
             {editingSupplier ? "Update" : "Save"}
           </Button>
         </Form>

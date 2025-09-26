@@ -15,7 +15,10 @@
     "mongoose": "^8.18.1",
     "next": "15.5.3",
     "react": "19.1.0",
+    "react-barcode-reader": "^0.0.2",
     "react-dom": "19.1.0",
-    "recharts": "^3.2.1"
+    "recharts": "^3.2.1",
+    "socket.io": "^4.8.1",
+    "socket.io-client": "^4.8.1"
   }
 }

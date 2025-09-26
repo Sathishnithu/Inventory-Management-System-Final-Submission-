@@ -1,16 +1,14 @@
 import mongoose from "mongoose";
 
-const ProductSchema = new mongoose.Schema(
-  {
-    name: { type: String, required: true },
-    description: { type: String },
-    price: { type: Number, required: true },
-    stock: { type: Number, required: true, default: 0 },
-    category: { type: String },
-    supplier: { type: String },
-  },
-  { timestamps: true }
-);
+const ProductSchema = new mongoose.Schema({
+  name: { type: String, required: true },
+  sku: { type: String, required: true },
+  category: { type: String, required: true },
+  brand: { type: String, required: true },
+  price: { type: Number, required: true },
+  costPrice: { type: Number, required: true },
+  supplierId: { type: mongoose.Schema.Types.ObjectId, ref: "Supplier" },
+  currentStock: { type: Number, default: 0 },
+}, { timestamps: true });
 
-// Avoid recompiling model in dev
 export default mongoose.models.Product || mongoose.model("Product", ProductSchema);

@@ -1,6 +1,10 @@
+import { io } from "socket.io-client";
+let socket;
 import { useEffect, useState } from "react";
-import { Button, Input, message, Modal, Form, Select, Popconfirm } from "antd";
-import styles from "./products.module.css"; // your CSS module
+import { Button, Input, message, Modal, Form, Select } from "antd";
+import styles from "./products.module.css";
+import BarcodeReader from "react-barcode-reader";
+
 
 export default function ProductsPage() {
   const [products, setProducts] = useState([]);
@@ -8,12 +12,11 @@ export default function ProductsPage() {
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
   const [form] = Form.useForm();
-
-  const [isStockModalVisible, setIsStockModalVisible] = useState(false);
+  const [stockModalVisible, setStockModalVisible] = useState(false);
   const [stockProduct, setStockProduct] = useState(null);
-  const [stockValue, setStockValue] = useState(0);
+  const [stockForm] = Form.useForm();
 
-  // Fetch products
+  // Fetch Products
   const fetchProducts = async () => {
     try {
       const res = await fetch("/api/products");
@@ -25,7 +28,7 @@ export default function ProductsPage() {
     }
   };
 
-  // Fetch suppliers
+  // Fetch Suppliers
   const fetchSuppliers = async () => {
     try {
       const res = await fetch("/api/suppliers");
@@ -40,9 +43,16 @@ export default function ProductsPage() {
   useEffect(() => {
     fetchProducts();
     fetchSuppliers();
-  }, []);
+    socket = io();
 
-  // Add / Edit Product
+      socket.on("stock-updated", (updatedProduct) => {
+      setProducts((prev) =>
+      prev.map((p) => (p._id === updatedProduct._id ? updatedProduct : p))
+       );
+    });
+  }, []);
+  
+  // Add/Edit Product
   const handleFinish = async (values) => {
     try {
       let res;
@@ -70,7 +80,7 @@ export default function ProductsPage() {
     }
   };
 
-  // Delete product
+  // Delete Product
   const handleDelete = async (id) => {
     try {
       const res = await fetch(`/api/products/${id}`, { method: "DELETE" });
@@ -89,36 +99,32 @@ export default function ProductsPage() {
     setIsModalVisible(true);
   };
 
-  // Stock Update
+  // Open Stock Update Modal
   const openStockModal = (product) => {
     setStockProduct(product);
-    setStockValue(product.currentStock);
-    setIsStockModalVisible(true);
+    stockForm.setFieldsValue({ currentStock: product.currentStock });
+    setStockModalVisible(true);
   };
 
-  const handleStockUpdate = async () => {
+  // Handle Stock Update
+  const handleStockUpdate = async (values) => {
     try {
-      const res = await fetch(`/api/products/${stockProduct._id}/stock`, {
-        method: "POST",
+      const res = await fetch(`/api/products/${stockProduct._id}`, {
+        method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ quantity: Number(stockValue) }),
+        body: JSON.stringify({ currentStock: values.currentStock }),
       });
       if (!res.ok) throw new Error("Failed to update stock");
-      message.success("Stock updated successfully!");
-      setIsStockModalVisible(false);
+      message.success("Stock updated!");
+
+      setStockModalVisible(false);
       fetchProducts();
+
+      socket.emit("update-stock", updatedProduct);
     } catch (err) {
       message.error(err.message);
     }
   };
-
-  // Stock color
-  const getStockClass = (stock) => {
-    if (stock < 10) return styles.lowStock;
-    if (stock < 50) return styles.mediumStock;
-    return styles.highStock;
-  };
-
   return (
     <div className={styles.pageContainer}>
       <div className={styles.header}>
@@ -133,7 +139,6 @@ export default function ProductsPage() {
         className={styles.searchInput}
         onChange={(e) => {
           const text = e.target.value.toLowerCase();
-          fetchProducts(); // reset before filter
           setProducts((prev) =>
             prev.filter(
               (p) =>
@@ -153,28 +158,42 @@ export default function ProductsPage() {
             <div>Category: {p.category}</div>
             <div>Brand: {p.brand}</div>
             <div className={styles.productPrice}>${p.price}</div>
-            <div className={`${styles.stockStatus} ${getStockClass(p.currentStock)}`}>
-              Stock: {p.currentStock}
-            </div>
-            <Button style={{ marginTop: 10 }} block onClick={() => openModal(p)}>
+            <div className={styles.stockStatus}>Stock: {p.currentStock}</div>
+            <Button style={{ marginTop: 5 }} block onClick={() => openModal(p)}>
               Edit
             </Button>
-            <Button style={{ marginTop: 10 }} block onClick={() => openStockModal(p)}>
+            <Button
+              style={{ marginTop: 5 }}
+              danger
+              block
+              onClick={() => handleDelete(p._id)}
+            >
+              Delete
+            </Button>
+            <Button
+              style={{ marginTop: 5 }}
+              type="primary"
+              block
+              onClick={() => openStockModal(p)}
+            >
               Update Stock
             </Button>
-            <Popconfirm
-              title="Are you sure delete this product?"
-              onConfirm={() => handleDelete(p._id)}
-              okText="Yes"
-              cancelText="No"
-            >
-              <Button danger block style={{ marginTop: 10 }}>
-                Delete
-              </Button>
-            </Popconfirm>
           </div>
+          
         ))}
       </div>
+      
+      <BarcodeReader
+  onError={(err) => console.error(err)}
+  onScan={(sku) => {
+    const found = products.find(p => p.sku === sku);
+    if(found) {
+      alert(`Product scanned: ${found.name} (Stock: ${found.currentStock})`);
+    } else {
+      alert("Product not found!");
+    }
+  }}
+/>
 
       {/* Add/Edit Modal */}
       <Modal
@@ -217,21 +236,25 @@ export default function ProductsPage() {
         </Form>
       </Modal>
 
-      {/* Stock Modal */}
+      {/* Stock Update Modal */}
       <Modal
-        title={`Update Stock: ${stockProduct?.name}`}
-        open={isStockModalVisible}
-        onCancel={() => setIsStockModalVisible(false)}
+        title="Update Stock"
+        open={stockModalVisible}
         footer={null}
+        onCancel={() => setStockModalVisible(false)}
       >
-        <Input
-          type="number"
-          value={stockValue}
-          onChange={(e) => setStockValue(e.target.value)}
-        />
-        <Button type="primary" block style={{ marginTop: 10 }} onClick={handleStockUpdate}>
-          Update
-        </Button>
+        <Form form={stockForm} layout="vertical" onFinish={handleStockUpdate}>
+          <Form.Item
+            name="currentStock"
+            label="Current Stock"
+            rules={[{ required: true, message: "Enter stock quantity" }]}
+          >
+            <Input type="number" />
+          </Form.Item>
+          <Button type="primary" htmlType="submit" block>
+            Update Stock
+          </Button>
+        </Form>
       </Modal>
     </div>
   );
